@@ -1,7 +1,8 @@
+using System;
 using Mirror;
+using Soapbox.Race;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using Soapbox.Race;
 
 [RequireComponent(typeof(Rigidbody))]
 public class VehicleController : NetworkBehaviour
@@ -30,6 +31,7 @@ public class VehicleController : NetworkBehaviour
     [SerializeField, Range(0f, 1f)] private float _airControlDeadZone = 0.05f;
 
     [Header("Speed Limit")]
+    [Tooltip("Hard maximum speed (m/s). The Rigidbody's linear velocity is clamped to this every physics step.")]
     [SerializeField, Min(0f)] private float _maxSpeed = 30f;
 
 #if UNITY_EDITOR
@@ -46,13 +48,16 @@ public class VehicleController : NetworkBehaviour
     private float _pitchInput;
     private float _yawInput;
 
+#if UNITY_EDITOR
+    private bool _debugAccelerating;
+#endif
+
     // -------------------------------------------------------------------------
     // Private — steering & physics
     // -------------------------------------------------------------------------
 
     private float _currentSteerAngle;
     private Quaternion[] _steeringNeutralRotations;
-    private bool _debugAccelerating;
     private Rigidbody _rb;
     private InputActions _actions;
 
@@ -67,12 +72,48 @@ public class VehicleController : NetworkBehaviour
         if (_rb == null)
             Debug.LogError("[VehicleController] No Rigidbody found on this GameObject.", this);
 
+        // Null-guard the arrays so the controller can also be added at runtime by
+        // the modular builder before its wheels are assigned via Initialize().
+        _steeringWheels ??= Array.Empty<Wheel>();
+        _brakeWheels ??= Array.Empty<Wheel>();
+        _suspensions ??= Array.Empty<Suspension>();
+
+        SnapshotNeutralRotations();
+
+        _actions = new InputActions();
+    }
+
+    /// <summary>
+    /// Assigns the steering and brake wheel sets at runtime and re-snapshots steering
+    /// neutral rotations. Used by the modular vehicle builder so a dynamically assembled
+    /// vehicle can be driven by this controller without manual inspector wiring.
+    /// Existing scene-authored vehicles continue to work unchanged via the serialized arrays.
+    /// </summary>
+    public void Initialize(Wheel[] steeringWheels, Wheel[] brakeWheels)
+    {
+        _steeringWheels = steeringWheels ?? Array.Empty<Wheel>();
+        _brakeWheels = brakeWheels ?? Array.Empty<Wheel>();
+        SnapshotNeutralRotations();
+    }
+
+    /// <summary>Records each steering wheel's current local rotation as its neutral pose.</summary>
+    private void SnapshotNeutralRotations()
+    {
         _steeringNeutralRotations = new Quaternion[_steeringWheels.Length];
         for (int i = 0; i < _steeringWheels.Length; i++)
         {
             if (_steeringWheels[i] != null)
                 _steeringNeutralRotations[i] = _steeringWheels[i].transform.localRotation;
         }
+    }
+
+    private void Start()
+    {
+        // In offline play (e.g. the Builder's "Test" mode, no network) Mirror never
+        // raises OnStartAuthority, so enable local input here. Networked play keeps
+        // routing input activation through OnStartAuthority for the owning client only.
+        if (IsOffline())
+            EnableLocalInput();
     }
 
     public override void OnStartClient()
@@ -102,6 +143,7 @@ public class VehicleController : NetworkBehaviour
     private void EnableLocalInput()
     {
         if (_actions == null) return;
+
         _actions.Enable();
 
         _actions.Vehicle.Steer.performed += OnSteer;
@@ -148,7 +190,10 @@ public class VehicleController : NetworkBehaviour
 
     private void FixedUpdate()
     {
-        if (!isOwned && !IsOffline()) return;
+        // IsOffline() est évalué en premier : en mode hors-ligne (voiture du Builder
+        // sans NetworkIdentity), le court-circuit évite de lire isOwned qui lèverait
+        // une NullReferenceException faute de netIdentity.
+        if (!IsOffline() && !isOwned) return;
 
         // =================================================================
         // FIX : Blocage de la voiture pendant le compte à rebours
@@ -161,6 +206,7 @@ public class VehicleController : NetworkBehaviour
         HandleSteering();
         HandleBraking();
         HandleAirControl();
+
 #if UNITY_EDITOR
         HandleDebugAcceleration();
 #endif
@@ -186,6 +232,10 @@ public class VehicleController : NetworkBehaviour
     // Private physics helpers
     // -------------------------------------------------------------------------
 
+    /// <summary>
+    /// Clamps the Rigidbody's linear velocity so it never exceeds <see cref="_maxSpeed"/>.
+    /// This is applied directly to the velocity vector, preserving direction.
+    /// </summary>
     private void ClampSpeed()
     {
         if (_rb == null) return;
@@ -194,6 +244,10 @@ public class VehicleController : NetworkBehaviour
             _rb.linearVelocity = _rb.linearVelocity.normalized * _maxSpeed;
     }
 
+    /// <summary>
+    /// Smoothly rotates each steering wheel around its own local Y axis,
+    /// offset from the rotation it had when the scene started.
+    /// </summary>
     private void HandleSteering()
     {
         float targetAngle = _steerInput * _maxSteerAngle;
@@ -212,6 +266,7 @@ public class VehicleController : NetworkBehaviour
         }
     }
 
+    /// <summary>Tells brake wheels to start or stop braking.</summary>
     private void HandleBraking()
     {
         foreach (Wheel wheel in _brakeWheels)
@@ -250,6 +305,7 @@ public class VehicleController : NetworkBehaviour
     private void HandleDebugAcceleration()
     {
         if (_rb == null) return;
+
         if (_debugAccelerating)
             _rb.AddForce(transform.forward * _debugAcceleration * 10000f * Time.fixedDeltaTime);
     }

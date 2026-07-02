@@ -227,7 +227,6 @@ GameObject:
   - component: {fileID: 2906525624045640739}
   - component: {fileID: 2542374144539651207}
   - component: {fileID: 7192087493310340006}
-  - component: {fileID: 5076626894706029958}
   m_Layer: 7
   m_Name: P_Decoration
   m_TagString: Untagged
@@ -278,18 +277,3 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e97255748e9bd3c49b30ffe1bd8f7cd9, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Soapbox.Builder.Parts.PartAttachments
---- !u!114 &5076626894706029958
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 7404557895431593961}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 3bc1ae1db4e73734cbf02eb52f71db22, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Soapbox.Builder.Juice.PartJuice
-  _spawnFx: {fileID: 1917971398453710882, guid: 3119c15c3f00ef4459f0ad11cceaa52a, type: 3}
-  _duration: 0.35
-  _startSquash: 0.6

@@ -1,4 +1,5 @@
 using System;
+using DG.Tweening;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -30,6 +31,7 @@ namespace Soapbox.Builder.Selection
 
         private Renderer[] _highlighted;
         private Material[] _savedMaterials;
+        private bool _selectRequested;
 
         private void Awake()
         {
@@ -51,8 +53,15 @@ namespace Soapbox.Builder.Selection
             if (_selectAction?.action != null) _selectAction.action.performed -= OnSelect;
         }
 
-        private void OnSelect(InputAction.CallbackContext _)
+        // Only flags the request; the actual selection runs in Update so
+        // IsPointerOverGameObject() isn't called during input event processing.
+        private void OnSelect(InputAction.CallbackContext _) => _selectRequested = true;
+
+        private void Update()
         {
+            if (!_selectRequested) return;
+            _selectRequested = false;
+
             if (_placement != null && _placement.IsPlacing) return;
             // Ignore clicks over UI (buttons/panels) so pressing Paint/Delete/etc. doesn't
             // also raycast the world and clear the current selection.
@@ -75,6 +84,16 @@ namespace Soapbox.Builder.Selection
             ClearHighlight();
             Selected = part;
             ApplyHighlight();
+
+            // Physical "picked it up" nudge on the selected part.
+            if (Selected != null)
+            {
+                Transform t = Selected.transform;
+                t.DOKill(true);
+                t.DOPunchScale(Vector3.one * 0.06f, 0.2f, 8, 0.7f)
+                    .SetLink(Selected.gameObject, LinkBehaviour.KillOnDestroy);
+            }
+
             SelectionChanged?.Invoke(Selected);
         }
 

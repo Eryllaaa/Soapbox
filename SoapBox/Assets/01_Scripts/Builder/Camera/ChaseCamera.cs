@@ -38,6 +38,13 @@ namespace Soapbox.Builder.CameraRig
         {
             if (_target == null) return;
 
+            // The Rigidbody is destroyed when the test drive stops — hand back to the build camera.
+            if (_active && _body == null)
+            {
+                Deactivate();
+                return;
+            }
+
             if (!_active)
             {
                 if (_body == null) _body = _target.GetComponent<Rigidbody>();
@@ -63,6 +70,14 @@ namespace Soapbox.Builder.CameraRig
 
             transform.position = _target.TransformPoint(_localOffset);
             transform.LookAt(_target.position + Vector3.up * _lookHeight, Vector3.up);
+        }
+
+        private void Deactivate()
+        {
+            _active = false;
+            _body = null;
+            _camera.enabled = false;
+            if (_buildCamera != null) _buildCamera.enabled = true;
         }
     }
 }

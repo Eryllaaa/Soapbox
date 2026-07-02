@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using DG.Tweening;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
+using Soapbox.Builder.Juice;
 using Soapbox.Builder.Parts;
 using Soapbox.Builder.Vehicle;
 
@@ -47,7 +49,9 @@ namespace Soapbox.Builder.Placement
         public event Action<PlacementCommit> PartPlaced;
 
         private PartPreview _preview;
+        private bool _placeRequested;
         private float _rotationOffset;
+        private bool _wasSnapped;
         private AttachmentMatch _match;
         private PlacementResult _result;
         private readonly List<AttachmentPoint> _freeSockets = new();
@@ -82,6 +86,15 @@ namespace Soapbox.Builder.Placement
         private void Update()
         {
             if (_preview != null) UpdatePreview();
+
+            // The place click is handled here (outside input event processing) so
+            // IsPointerOverGameObject() reads current UI state without Unity warning.
+            if (_placeRequested)
+            {
+                _placeRequested = false;
+                if (EventSystem.current == null || !EventSystem.current.IsPointerOverGameObject())
+                    TryCommit();
+            }
         }
 
         // ---------------------------------------------------------------------
@@ -95,6 +108,7 @@ namespace Soapbox.Builder.Placement
 
             CancelPlacement();
             _rotationOffset = 0f;
+            _wasSnapped = false;
             _preview = new PartPreview(data, _validMaterial, _invalidMaterial);
         }
 
@@ -136,6 +150,12 @@ namespace Soapbox.Builder.Placement
             _result = PlacementValidator.Validate(
                 _preview, _match, freeAllowed, _obstacleMask, _collisionPadding, _overlapBuffer);
             _preview.SetValid(_result.IsValid);
+
+            // Tactile snap feedback: a small punch when the ghost first locks onto a socket.
+            if (_match.IsValid && !_wasSnapped)
+                _preview.Transform.DOPunchScale(Vector3.one * 0.08f, 0.16f, 6, 0.7f)
+                    .SetLink(_preview.Transform.gameObject, LinkBehaviour.KillOnDestroy);
+            _wasSnapped = _match.IsValid;
         }
 
         private Vector3 GetCursorPoint()
@@ -162,6 +182,15 @@ namespace Soapbox.Builder.Placement
             GameObject placed = _preview.Commit();
             _preview = null;
 
+            // Satisfying "plop": the committed part springs from slightly small to full size.
+            Vector3 authoredScale = placed.transform.localScale;
+            placed.transform.localScale = authoredScale * 0.75f;
+            placed.transform.DOScale(authoredScale, 0.25f)
+                .SetEase(Ease.OutBack)
+                .SetLink(placed, LinkBehaviour.KillOnDestroy);
+            BuildParticles.Burst(placed.transform.position, new Color32(255, 196, 0, 255));
+            CameraShaker.Shake(0.32f);
+
             PartInstance instance = placed.GetComponent<PartInstance>();
             instance?.AssignInstanceId(Guid.NewGuid().ToString("N"));
 
@@ -183,12 +212,9 @@ namespace Soapbox.Builder.Placement
         // Input callbacks
         // ---------------------------------------------------------------------
 
-        private void OnPlace(InputAction.CallbackContext _)
-        {
-            // Don't commit a placement when the click is on UI (part browser, toolbar, etc.).
-            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return;
-            TryCommit();
-        }
+        // Only flags the request; the UI check + commit run in Update (see above) so
+        // IsPointerOverGameObject() isn't called during input event processing.
+        private void OnPlace(InputAction.CallbackContext _) => _placeRequested = true;
         private void OnCancel(InputAction.CallbackContext _) => CancelPlacement();
         private void OnRotateLeft(InputAction.CallbackContext _) => _rotationOffset -= _rotationStep;
         private void OnRotateRight(InputAction.CallbackContext _) => _rotationOffset += _rotationStep;

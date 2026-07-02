@@ -1,3 +1,4 @@
+using DG.Tweening;
 using UnityEngine;
 using UnityEngine.UI;
 using Soapbox.Builder.Core;
@@ -29,6 +30,12 @@ namespace Soapbox.Builder.UI
         [SerializeField] private Text _statusText;
         [SerializeField] private Color _paintColor = Color.red;
 
+        [Header("Test mode")]
+        [Tooltip("Shown only while test-driving; returns to build mode.")]
+        [SerializeField] private Button _backButton;
+        [Tooltip("UI roots hidden while test-driving and revealed again on Back.")]
+        [SerializeField] private GameObject[] _hiddenWhileTesting;
+
         private void Start()
         {
             Wire(_saveButton, OnSave);
@@ -40,6 +47,9 @@ namespace Soapbox.Builder.UI
             Wire(_undoButton, () => _builder.Undo());
             Wire(_redoButton, () => _builder.Redo());
             Wire(_chassisButton, () => _builder.OpenChassisMenu());
+            Wire(_backButton, OnBack);
+
+            if (_backButton != null) _backButton.gameObject.SetActive(false);
 
             if (_builder != null)
             {
@@ -60,6 +70,7 @@ namespace Soapbox.Builder.UI
         {
             _builder.Save(VehicleName());
             SetStatus($"Saved '{VehicleName()}'.");
+            Flash(_saveButton, new Color32(62, 197, 75, 255)); // success green blink
         }
 
         private void OnLoad()
@@ -70,7 +81,61 @@ namespace Soapbox.Builder.UI
 
         private void OnTest()
         {
-            SetStatus(_builder.TestVehicle(out string error) ? "Driving!" : error);
+            if (_builder.TestVehicle(out string error))
+            {
+                SetStatus("Driving!");
+                SetTestingUI(true);
+            }
+            else
+            {
+                SetStatus(error);
+                ShakeTestButton(); // "nope" wobble + red blink
+            }
+        }
+
+        private void OnBack()
+        {
+            _builder.StopTest();
+            SetTestingUI(false); // panels replay their slide-in entrance — free juice
+            SetStatus("Back to the garage!");
+        }
+
+        /// <summary>Swaps the HUD between build panels and the test-drive Back button.</summary>
+        private void SetTestingUI(bool testing)
+        {
+            if (_hiddenWhileTesting != null)
+                foreach (GameObject go in _hiddenWhileTesting)
+                    if (go != null) go.SetActive(!testing);
+
+            if (_backButton != null) _backButton.gameObject.SetActive(testing);
+        }
+
+        private void ShakeTestButton()
+        {
+            if (_testButton == null) return;
+
+            Transform t = _testButton.transform;
+            t.DOKill(true);
+            t.DOShakeRotation(0.45f, new Vector3(0f, 0f, 8f), 20, 90f)
+                .SetUpdate(true)
+                .SetLink(_testButton.gameObject, LinkBehaviour.KillOnDisable);
+
+            Flash(_testButton, new Color32(232, 68, 58, 255)); // failure red blink
+        }
+
+        /// <summary>Briefly blinks a button's image to a colour, then returns to its own.</summary>
+        private static void Flash(Button button, Color color)
+        {
+            Image img = button != null ? button.targetGraphic as Image : null;
+            if (img == null) return;
+
+            img.DOKill(true);
+            Color original = img.color;
+            DOTween.Sequence()
+                .Append(img.DOColor(color, 0.08f))
+                .Append(img.DOColor(original, 0.4f))
+                .SetUpdate(true)
+                .SetLink(button.gameObject, LinkBehaviour.KillOnDisable);
         }
 
         private string VehicleName() =>

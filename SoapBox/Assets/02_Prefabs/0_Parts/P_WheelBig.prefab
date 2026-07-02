@@ -107,6 +107,8 @@ MonoBehaviour:
   _groundMask:
     serializedVersion: 2
     m_Bits: 4294967295
+  _wheelRadius: 0.35
+  _wheelWidth: 0.2
   _tireVisual: {fileID: 4107873179296107630}
 --- !u!1 &4814289851902370008
 GameObject:
@@ -363,7 +365,6 @@ GameObject:
   - component: {fileID: 42210506980677660}
   - component: {fileID: 1127939859613534845}
   - component: {fileID: 3156971525696451133}
-  - component: {fileID: 9154680548687044046}
   m_Layer: 7
   m_Name: P_WheelBig
   m_TagString: Untagged
@@ -430,18 +431,3 @@ MonoBehaviour:
   _wheel: {fileID: 1096608180427089452}
   _isSteering: 1
   _isBrake: 1
---- !u!114 &9154680548687044046
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 8738356276972388051}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 3bc1ae1db4e73734cbf02eb52f71db22, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::Soapbox.Builder.Juice.PartJuice
-  _spawnFx: {fileID: 1917971398453710882, guid: 3119c15c3f00ef4459f0ad11cceaa52a, type: 3}
-  _duration: 0.35
-  _startSquash: 0.6

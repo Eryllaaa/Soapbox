@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using Soapbox.Builder.Commands;
+using Soapbox.Builder.Juice;
 using Soapbox.Builder.Painting;
 using Soapbox.Builder.Parts;
 using Soapbox.Builder.Placement;
@@ -50,6 +51,7 @@ namespace Soapbox.Builder.Core
         [SerializeField] private GameObject _chassisMenu;
 
         private readonly CommandHistory _history = new();
+        private VehicleSaveData _preTestSnapshot;
 
         /// <summary>Undo/redo history (for binding UI button interactability).</summary>
         public CommandHistory History => _history;
@@ -104,6 +106,7 @@ namespace Soapbox.Builder.Core
             _history.Clear();
             _factory.Create(chassis, Vector3.zero, Quaternion.identity);
             if (_chassisMenu != null) _chassisMenu.SetActive(false);
+            BuildParticles.Burst(Vector3.up * 0.5f, new Color32(255, 196, 0, 255), 32);
         }
 
         /// <summary>Clears the build and reopens the chassis-selection menu.</summary>
@@ -146,8 +149,11 @@ namespace Soapbox.Builder.Core
             PartInstance selected = _selection != null ? _selection.Selected : null;
             if (selected == null || IsTesting) return;
 
+            Vector3 poofAt = selected.transform.position; // grab before the part is destroyed
             _selection.Deselect();
             _history.Execute(new DeletePartCommand(_factory, _vehicle, selected));
+            BuildParticles.Burst(poofAt, new Color32(232, 68, 58, 255), 18, 2.5f);
+            CameraShaker.Shake(0.28f);
         }
 
         /// <summary>Duplicates the selected part (undoable).</summary>
@@ -157,6 +163,7 @@ namespace Soapbox.Builder.Core
             if (selected == null || IsTesting) return;
 
             _history.Execute(new DuplicatePartCommand(_factory, _vehicle, selected, Vector3.up * _duplicateOffset));
+            BuildParticles.Burst(selected.transform.position + Vector3.up * _duplicateOffset, new Color32(41, 171, 226, 255), 18, 2.5f);
         }
 
         /// <summary>Rotates the selected part by an angle about the world up axis (undoable).</summary>
@@ -232,12 +239,44 @@ namespace Soapbox.Builder.Core
             _placement.CancelPlacement();
             _selection?.Deselect();
 
+            // Snapshot the build first, so Back can restore it exactly as it was.
+            _preTestSnapshot = VehicleSerializer.Capture(_vehicle);
+
             if (!_assembler.AssembleForDriving(_vehicle, out error)) return false;
 
             SetBuildModeEnabled(false);
             SetEnvironmentVisible(true);   // reveal the ground now that we're driving
             IsTesting = true;
+            BuildParticles.Confetti(_vehicle.transform.position + Vector3.up * 1.5f); // it's race time!
+            CameraShaker.Shake(0.55f);
             return true;
+        }
+
+        /// <summary>
+        /// Stops the test drive and returns to build mode: strips the driving components
+        /// added by the assembler, brings the root back to the pad and restores the
+        /// pre-test build from the snapshot taken in <see cref="TestVehicle"/>.
+        /// </summary>
+        public void StopTest()
+        {
+            if (!IsTesting) return;
+
+            // Destroy the controller before the Rigidbody it [RequireComponent]s on.
+            VehicleController controller = _vehicle.GetComponent<VehicleController>();
+            if (controller != null) DestroyImmediate(controller);
+            Rigidbody rb = _vehicle.GetComponent<Rigidbody>();
+            if (rb != null) DestroyImmediate(rb);
+
+            _vehicle.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+            ClearVehicle();
+            if (_preTestSnapshot != null)
+                VehicleSerializer.Restore(_preTestSnapshot, _vehicle, _factory, _catalog);
+            _history.Clear();
+
+            SetBuildModeEnabled(true);
+            SetEnvironmentVisible(false);
+            IsTesting = false;
+            BuildParticles.Burst(Vector3.up * 0.5f, Color.white, 20, 2.5f); // soft landing puff
         }
 
         // ---------------------------------------------------------------------

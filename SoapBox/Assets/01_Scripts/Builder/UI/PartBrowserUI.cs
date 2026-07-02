@@ -21,6 +21,13 @@ namespace Soapbox.Builder.UI
         private PartCategory _categoryFilter;
         private string _search = "";
 
+        /// <summary>Raised whenever the category filter changes (null = "All"). Lets the
+        /// tab buttons show a selected state without the browser knowing about them.</summary>
+        public event System.Action<PartCategory> FilterChanged;
+
+        /// <summary>The currently applied category filter (null = "All").</summary>
+        public PartCategory CurrentFilter => _categoryFilter;
+
         private void Start()
         {
             if (_searchField != null)
@@ -33,6 +40,7 @@ namespace Soapbox.Builder.UI
         public void SetCategoryFilter(PartCategory category)
         {
             _categoryFilter = category;
+            FilterChanged?.Invoke(category);
             Rebuild();
         }
 

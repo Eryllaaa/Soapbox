@@ -25,7 +25,8 @@ namespace Soapbox.Builder.Vehicle
         [Header("Validation requirements")]
         [SerializeField, Min(0)] private int _minWheels = 4;
         [SerializeField] private bool _requireChassis = true;
-        [SerializeField] private bool _requireSeat = true;
+        [Tooltip("Off by default: the seat is part of the chassis, players don't place one.")]
+        [SerializeField] private bool _requireSeat = false;
 
         [Header("Steering")]
         [Tooltip("Restrict steering to the front wheels only (decided by local Z). A wheel must still have IsSteering on its WheelRoleProvider to be eligible. Turn off to honour every provider flag.")]
