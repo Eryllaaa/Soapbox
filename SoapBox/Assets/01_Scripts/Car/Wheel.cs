@@ -14,6 +14,16 @@
 ///   Suspension.
 /// • The VehicleController (or any other system) drives this component through
 ///   <see cref="Brake"/> and <see cref="StopBraking"/>.
+/// • Ground detection uses a capsule lying flat (its long axis along the
+///   wheel's local-right/axle direction) so the cast footprint approximates
+///   a tire's contact patch instead of a single point.
+///   <see cref="Brake"/>, <see cref="StopBraking"/> and reads <see cref="IsGrounded"/>
+///   to decide whether airborne control applies.
+///
+/// NOTE MULTIJOUEUR : ce script n'a aucune dépendance à Mirror. Il est
+/// activé/désactivé depuis VehicleController.OnStartClient selon que le
+/// client local possède ou non ce véhicule. Tant qu'il est "enabled", il se
+/// comporte exactement comme en solo.
 ///
 /// Who this script knows about : nobody.
 /// </summary>
@@ -35,6 +45,10 @@ public class Wheel : MonoBehaviour
     [Tooltip("Should match the Suspension rest distance on the sibling Suspension object.")]
     [SerializeField, Min(0f)] private float _groundCheckDistance = 0.5f;
     [SerializeField] private LayerMask _groundMask = ~0;
+    [Tooltip("Radius of the flat capsule used for ground detection. Roughly the tire's radius.")]
+    [SerializeField, Min(0.01f)] private float _wheelRadius = 0.35f;
+    [Tooltip("Distance between the capsule's two end-spheres, along the axle (local right) axis. Roughly the tire's width.")]
+    [SerializeField, Min(0f)] private float _wheelWidth = 0.2f;
 
     [Header("Visual Tire (optional)")]
     [Tooltip("If assigned, rotated to match forward rolling speed.")]
@@ -50,6 +64,14 @@ public class Wheel : MonoBehaviour
     /// <summary>Release the brakes.</summary>
     public void StopBraking() => _isBraking = false;
 
+    /// <summary>
+    /// True when this wheel's raycast hit the ground during the last
+    /// <c>FixedUpdate</c>. Exposed read-only so an external controller
+    /// (e.g. <see cref="VehicleController"/>) can aggregate a vehicle-wide
+    /// "any wheel grounded" check without coupling to Wheel internals.
+    /// </summary>
+    public bool IsGrounded => _isGrounded;
+
     // -------------------------------------------------------------------------
     // Private
     // -------------------------------------------------------------------------
@@ -58,8 +80,9 @@ public class Wheel : MonoBehaviour
     private bool _isBraking;
     private float _activeGrip;
     private bool _isGrounded;
+    private RaycastHit _groundHit;
 
-    private Vector3 _groundedRaycastPadding => transform.up * 0.1f;
+    private Vector3 _groundedCastPadding => transform.up * (_wheelRadius + 0.1f);
 
     /// <summary>
     /// The owning Rigidbody, resolved lazily. Lazy resolution lets the modular builder
@@ -79,12 +102,7 @@ public class Wheel : MonoBehaviour
 
     private void FixedUpdate()
     {
-        _isGrounded = Physics.Raycast(
-            transform.position + _groundedRaycastPadding,
-            -transform.up,
-            _groundCheckDistance,
-            _groundMask
-        );
+        _isGrounded = CheckGrounded(out _groundHit);
 
         if (_isGrounded)
         {
@@ -102,6 +120,30 @@ public class Wheel : MonoBehaviour
     // -------------------------------------------------------------------------
     // Private physics helpers
     // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Casts a capsule lying flat — its two end-spheres offset along the
+    /// wheel's local-right (axle) axis — straight down to detect ground,
+    /// approximating a tire's contact patch rather than a single ray.
+    /// </summary>
+    private bool CheckGrounded(out RaycastHit hit)
+    {
+        Vector3 origin = transform.position + _groundedCastPadding;
+        Vector3 axleOffset = transform.right * (_wheelWidth * 0.5f);
+
+        Vector3 point0 = origin + axleOffset;
+        Vector3 point1 = origin - axleOffset;
+
+        return Physics.CapsuleCast(
+            point0,
+            point1,
+            _wheelRadius,
+            -transform.up,
+            out hit,
+            _groundCheckDistance,
+            _groundMask
+        );
+    }
 
     /// <summary>Resists lateral sliding (cornering / steering grip).</summary>
     private void ApplySideFriction()
@@ -137,4 +179,24 @@ public class Wheel : MonoBehaviour
 
         _tireVisual.localRotation *= Quaternion.Euler(rollDeg, 0f, 0f);
     }
+
+    // -------------------------------------------------------------------------
+    // Editor gizmos
+    // -------------------------------------------------------------------------
+
+#if UNITY_EDITOR
+    private void OnDrawGizmosSelected()
+    {
+        Vector3 origin = transform.position + transform.up * 0.1f;
+        Vector3 axleOffset = transform.right * (_wheelWidth * 0.5f);
+
+        Gizmos.color = _isGrounded ? Color.green : Color.yellow;
+        Gizmos.DrawWireSphere(origin + axleOffset, _wheelRadius);
+        Gizmos.DrawWireSphere(origin - axleOffset, _wheelRadius);
+
+        Vector3 castEnd = origin - transform.up * _groundCheckDistance;
+        Gizmos.DrawWireSphere(castEnd + axleOffset, _wheelRadius);
+        Gizmos.DrawWireSphere(castEnd - axleOffset, _wheelRadius);
+    }
+#endif
 }
