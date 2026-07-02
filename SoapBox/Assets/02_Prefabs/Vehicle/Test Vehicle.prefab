@@ -72,7 +72,7 @@ MonoBehaviour:
   _airPitchTorque: 1000
   _airYawTorque: 1000
   _airControlDeadZone: 0.05
-  _maxSpeed: 50
+  _maxSpeed: 45
   _debugAcceleration: 100
 --- !u!54 &7132799404628376847
 Rigidbody:
