@@ -20,9 +20,18 @@ namespace Soapbox.Race
         // NOUVEAU : Glisse tes points d'apparition (des GameObject vides) ici dans l'inspecteur
         [Tooltip("Points d'apparition sur la ligne de départ")]
         public Transform[] SpawnPoints;
-        
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        [Header("Debug")]
+        [Tooltip("Mode debug : démarre la course automatiquement sans countdown (scène de test véhicule)")]
+        public bool DebugMode = false;
+#endif
+
         private Checkpoint[] _checkpoints;
         private float _rankUpdateTimer;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+        private bool _debugAutoStarted;
+#endif
 
         private void Awake()
         {
@@ -32,9 +41,20 @@ namespace Soapbox.Race
 
         private void Update()
         {
-            if (isServer && State == RaceState.Lobby && Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame)
+            if (isServer && State == RaceState.Lobby)
             {
-                StartCoroutine(RaceRoutine());
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+                if (DebugMode && !_debugAutoStarted)
+                {
+                    _debugAutoStarted = true;
+                    StartCoroutine(RaceRoutine());
+                }
+                else
+#endif
+                if (Keyboard.current != null && Keyboard.current.spaceKey.wasPressedThisFrame)
+                {
+                    StartCoroutine(RaceRoutine());
+                }
             }
 
             if (isServer && State == RaceState.Racing)
@@ -56,15 +76,25 @@ namespace Soapbox.Race
         private IEnumerator RaceRoutine()
         {
             State = RaceState.Countdown;
-            
+
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            if (DebugMode)
+            {
+                RaceStartTime = NetworkTime.time;
+                State = RaceState.Racing;
+                RpcEmitRaceStarted();
+                yield break;
+            }
+#endif
+
             for (int i = 3; i > 0; i--)
             {
                 RpcEmitCountdownTick(i);
                 yield return new WaitForSeconds(1f);
             }
-            
+
             RpcEmitCountdownGo();
-            
+
             RaceStartTime = NetworkTime.time;
             State = RaceState.Racing;
             RpcEmitRaceStarted();
@@ -138,6 +168,9 @@ namespace Soapbox.Race
             }
 
             State = RaceState.Lobby;
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            _debugAutoStarted = false;
+#endif
             RpcEmitRaceRestart();
         }
 
