@@ -1,20 +1,10 @@
+using Mirror;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using Soapbox.Race;
 
-/// <summary>
-/// Top-level vehicle controller for a soapbox racer.
-/// The vehicle has no engine — it is driven purely by gravity.
-///
-/// Who this script knows about : <see cref="Wheel"/> (public API only).
-///   - It NEVER reads Wheel's serialized values (grip, braking power, etc.).
-///   - It NEVER references Suspension at all.
-///   - Wheel registration is done via plain arrays in the inspector.
-///
-/// Input is driven by the generated <see cref="InputActions"/> C# class.
-/// Subscribe/unsubscribe is handled via OnEnable/OnDisable so the action map
-/// is active only while this component is enabled.
-/// </summary>
-public class VehicleController : MonoBehaviour
+[RequireComponent(typeof(Rigidbody))]
+public class VehicleController : NetworkBehaviour
 {
     // -------------------------------------------------------------------------
     // Inspector
@@ -27,38 +17,43 @@ public class VehicleController : MonoBehaviour
     [Tooltip("Wheels that will receive braking commands.")]
     [SerializeField] private Wheel[] _brakeWheels;
 
+    [Header("Suspension")]
+    [SerializeField] private Suspension[] _suspensions;
+
     [Header("Steering")]
     [SerializeField] private float _maxSteerAngle = 30f;
     [SerializeField] private float _steerSpeed = 5f;
 
+    [Header("Air Control")]
+    [SerializeField, Min(0f)] private float _airPitchTorque = 1500f;
+    [SerializeField, Min(0f)] private float _airYawTorque = 1500f;
+    [SerializeField, Range(0f, 1f)] private float _airControlDeadZone = 0.05f;
+
     [Header("Speed Limit")]
-    [Tooltip("Hard maximum speed (m/s). The Rigidbody's linear velocity is clamped to this every physics step.")]
     [SerializeField, Min(0f)] private float _maxSpeed = 30f;
 
+#if UNITY_EDITOR
+    [Header("Debug")]
+    [SerializeField] private float _debugAcceleration = 100f;
+#endif
+
     // -------------------------------------------------------------------------
-    // Private — input state
+    // Private â€” input state
     // -------------------------------------------------------------------------
 
     private float _steerInput;
     private bool _brakeInput;
+    private float _pitchInput;
+    private float _yawInput;
 
     // -------------------------------------------------------------------------
-    // Private — steering
+    // Private â€” steering & physics
     // -------------------------------------------------------------------------
 
     private float _currentSteerAngle;
     private Quaternion[] _steeringNeutralRotations;
-
-    // -------------------------------------------------------------------------
-    // Private — physics
-    // -------------------------------------------------------------------------
-
+    private bool _debugAccelerating;
     private Rigidbody _rb;
-
-    // -------------------------------------------------------------------------
-    // Private — input actions
-    // -------------------------------------------------------------------------
-
     private InputActions _actions;
 
     // -------------------------------------------------------------------------
@@ -72,7 +67,6 @@ public class VehicleController : MonoBehaviour
         if (_rb == null)
             Debug.LogError("[VehicleController] No Rigidbody found on this GameObject.", this);
 
-        // Snapshot neutral rotations before anything moves.
         _steeringNeutralRotations = new Quaternion[_steeringWheels.Length];
         for (int i = 0; i < _steeringWheels.Length; i++)
         {
@@ -83,8 +77,33 @@ public class VehicleController : MonoBehaviour
         _actions = new InputActions();
     }
 
-    private void OnEnable()
+    public override void OnStartClient()
     {
+        if (IsOffline()) return;
+
+        SetWheelsEnabled(isOwned);
+        SetSuspensionsEnabled(isOwned);
+    }
+
+    public override void OnStartAuthority()
+    {
+        EnableLocalInput();
+    }
+
+    public override void OnStopAuthority()
+    {
+        if (IsOffline()) return;
+        DisableLocalInput();
+    }
+
+    private void OnDestroy()
+    {
+        DisableLocalInput();
+    }
+
+    private void EnableLocalInput()
+    {
+        if (_actions == null) return;
         _actions.Enable();
 
         _actions.Vehicle.Steer.performed += OnSteer;
@@ -92,44 +111,83 @@ public class VehicleController : MonoBehaviour
 
         _actions.Vehicle.Brake.performed += OnBrake;
         _actions.Vehicle.Brake.canceled += OnBrake;
+
+        _actions.Vehicle.Pitch.performed += OnPitch;
+        _actions.Vehicle.Pitch.canceled += OnPitch;
+
+        _actions.Vehicle.Yaw.performed += OnYaw;
+        _actions.Vehicle.Yaw.canceled += OnYaw;
+
+#if UNITY_EDITOR
+        _actions.Vehicle.DebugAcceleration.performed += OnDebugAcceleration;
+        _actions.Vehicle.DebugAcceleration.canceled += OnDebugAcceleration;
+#endif
     }
 
-    private void OnDisable()
+    private void DisableLocalInput()
     {
+        if (_actions == null) return;
+
         _actions.Vehicle.Steer.performed -= OnSteer;
         _actions.Vehicle.Steer.canceled -= OnSteer;
 
         _actions.Vehicle.Brake.performed -= OnBrake;
         _actions.Vehicle.Brake.canceled -= OnBrake;
 
+        _actions.Vehicle.Pitch.performed -= OnPitch;
+        _actions.Vehicle.Pitch.canceled -= OnPitch;
+
+        _actions.Vehicle.Yaw.performed -= OnYaw;
+        _actions.Vehicle.Yaw.canceled -= OnYaw;
+
+#if UNITY_EDITOR
+        _actions.Vehicle.DebugAcceleration.performed -= OnDebugAcceleration;
+        _actions.Vehicle.DebugAcceleration.canceled -= OnDebugAcceleration;
+#endif
+
         _actions.Disable();
     }
 
     private void FixedUpdate()
     {
+        if (!isOwned && !IsOffline()) return;
+
+        // =================================================================
+        // FIX : Blocage de la voiture pendant le compte Ã  rebours
+        // Si le gestionnaire de course existe et qu'on n'est pas "En Course", on bloque
+        // =================================================================
+        if (RaceManager.Instance != null && RaceManager.Instance.State != RaceManager.RaceState.Racing)
+            return;
+
         ClampSpeed();
         HandleSteering();
         HandleBraking();
+        HandleAirControl();
+#if UNITY_EDITOR
+        HandleDebugAcceleration();
+#endif
     }
 
     // -------------------------------------------------------------------------
     // Input callbacks
     // -------------------------------------------------------------------------
 
-    private void OnSteer(InputAction.CallbackContext ctx)
-        => _steerInput = ctx.ReadValue<float>();
+    private void OnSteer(InputAction.CallbackContext ctx) => _steerInput = ctx.ReadValue<float>();
+    private void OnBrake(InputAction.CallbackContext ctx) => _brakeInput = ctx.ReadValueAsButton();
+    private void OnPitch(InputAction.CallbackContext ctx) => _pitchInput = ctx.ReadValue<float>();
+    private void OnYaw(InputAction.CallbackContext ctx) => _yawInput = ctx.ReadValue<float>();
 
-    private void OnBrake(InputAction.CallbackContext ctx)
-        => _brakeInput = ctx.ReadValueAsButton();
+#if UNITY_EDITOR
+    private void OnDebugAcceleration(InputAction.CallbackContext ctx)
+    {
+        _debugAccelerating = ctx.started || ctx.performed;
+    }
+#endif
 
     // -------------------------------------------------------------------------
     // Private physics helpers
     // -------------------------------------------------------------------------
 
-    /// <summary>
-    /// Clamps the Rigidbody's linear velocity so it never exceeds <see cref="_maxSpeed"/>.
-    /// This is applied directly to the velocity vector, preserving direction.
-    /// </summary>
     private void ClampSpeed()
     {
         if (_rb == null) return;
@@ -138,10 +196,6 @@ public class VehicleController : MonoBehaviour
             _rb.linearVelocity = _rb.linearVelocity.normalized * _maxSpeed;
     }
 
-    /// <summary>
-    /// Smoothly rotates each steering wheel around its own local Y axis,
-    /// offset from the rotation it had when the scene started.
-    /// </summary>
     private void HandleSteering()
     {
         float targetAngle = _steerInput * _maxSteerAngle;
@@ -160,7 +214,6 @@ public class VehicleController : MonoBehaviour
         }
     }
 
-    /// <summary>Tells brake wheels to start or stop braking.</summary>
     private void HandleBraking()
     {
         foreach (Wheel wheel in _brakeWheels)
@@ -171,4 +224,57 @@ public class VehicleController : MonoBehaviour
             else wheel.StopBraking();
         }
     }
+
+    private void HandleAirControl()
+    {
+        if (_rb == null) return;
+        if (IsAnyWheelGrounded()) return;
+
+        if (Mathf.Abs(_pitchInput) > _airControlDeadZone)
+            _rb.AddTorque(transform.right * (_pitchInput * _airPitchTorque), ForceMode.Force);
+
+        if (Mathf.Abs(_yawInput) > _airControlDeadZone)
+            _rb.AddTorque(transform.up * (_yawInput * _airYawTorque), ForceMode.Force);
+    }
+
+    private bool IsAnyWheelGrounded()
+    {
+        for (int i = 0; i < _steeringWheels.Length; i++)
+            if (_steeringWheels[i] != null && _steeringWheels[i].IsGrounded) return true;
+
+        for (int i = 0; i < _brakeWheels.Length; i++)
+            if (_brakeWheels[i] != null && _brakeWheels[i].IsGrounded) return true;
+
+        return false;
+    }
+
+#if UNITY_EDITOR
+    private void HandleDebugAcceleration()
+    {
+        if (_rb == null) return;
+        if (_debugAccelerating)
+            _rb.AddForce(transform.forward * _debugAcceleration * 10000f * Time.fixedDeltaTime);
+    }
+#endif
+
+    // -------------------------------------------------------------------------
+    // Private network helpers
+    // -------------------------------------------------------------------------
+
+    private void SetWheelsEnabled(bool enabled)
+    {
+        foreach (Wheel wheel in _steeringWheels)
+            if (wheel != null) wheel.enabled = enabled;
+
+        foreach (Wheel wheel in _brakeWheels)
+            if (wheel != null) wheel.enabled = enabled;
+    }
+
+    private void SetSuspensionsEnabled(bool enabled)
+    {
+        foreach (Suspension suspension in _suspensions)
+            if (suspension != null) suspension.enabled = enabled;
+    }
+
+    private bool IsOffline() => !NetworkServer.active && !NetworkClient.active;
 }

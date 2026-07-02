@@ -12,6 +12,13 @@
 ///   Suspension will slide that transform up and down along the spring axis;
 ///   neither script holds a reference to the other component.
 ///
+/// NOTE MULTIJOUEUR : aucune dépendance à Mirror. Activé/désactivé depuis
+/// VehicleController.OnStartClient. Contrairement à Wheel, ce script ne fait
+/// que du raycast géométrique + repositionnement d'un Transform enfant — il
+/// pourrait être laissé actif même sur les clients distants pour un meilleur
+/// rendu visuel (voir note de fin de fichier dans VehicleController), au prix
+/// d'un coût CPU (un raycast par roue par client par frame physique).
+///
 /// Who this script knows about : nobody (only a plain Transform).
 /// </summary>
 public class Suspension : MonoBehaviour

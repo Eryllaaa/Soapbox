@@ -13,7 +13,13 @@
 ///   this transform's position along the spring axis — Wheel never references
 ///   Suspension.
 /// • The VehicleController (or any other system) drives this component through
-///   <see cref="Brake"/> and <see cref="StopBraking"/>.
+///   <see cref="Brake"/>, <see cref="StopBraking"/> and reads <see cref="IsGrounded"/>
+///   to decide whether airborne control applies.
+///
+/// NOTE MULTIJOUEUR : ce script n'a aucune dépendance à Mirror. Il est
+/// activé/désactivé depuis VehicleController.OnStartClient selon que le
+/// client local possède ou non ce véhicule. Tant qu'il est "enabled", il se
+/// comporte exactement comme en solo.
 ///
 /// Who this script knows about : nobody.
 /// </summary>
@@ -49,6 +55,14 @@ public class Wheel : MonoBehaviour
 
     /// <summary>Release the brakes.</summary>
     public void StopBraking() => _isBraking = false;
+
+    /// <summary>
+    /// True when this wheel's raycast hit the ground during the last
+    /// <c>FixedUpdate</c>. Exposed read-only so an external controller
+    /// (e.g. <see cref="VehicleController"/>) can aggregate a vehicle-wide
+    /// "any wheel grounded" check without coupling to Wheel internals.
+    /// </summary>
+    public bool IsGrounded => _isGrounded;
 
     // -------------------------------------------------------------------------
     // Private
