@@ -22,6 +22,7 @@ namespace Soapbox.Builder.UI
         [SerializeField] private Button _testButton;
         [SerializeField] private Button _undoButton;
         [SerializeField] private Button _redoButton;
+        [SerializeField] private Button _chassisButton;
 
         [Header("Fields")]
         [SerializeField] private InputField _nameField;
@@ -38,6 +39,7 @@ namespace Soapbox.Builder.UI
             Wire(_testButton, OnTest);
             Wire(_undoButton, () => _builder.Undo());
             Wire(_redoButton, () => _builder.Redo());
+            Wire(_chassisButton, () => _builder.OpenChassisMenu());
 
             if (_builder != null)
             {

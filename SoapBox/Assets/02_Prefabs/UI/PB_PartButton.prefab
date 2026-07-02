@@ -14,6 +14,7 @@ GameObject:
   - component: {fileID: 2674213058814082516}
   - component: {fileID: 3873465145319206386}
   - component: {fileID: 3815522589491106435}
+  - component: {fileID: 7593728322887219778}
   m_Layer: 0
   m_Name: PB_PartButton
   m_TagString: Untagged
@@ -158,6 +159,21 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Soapbox.Builder.UI.PartButton
   _icon: {fileID: 4570881815939002409}
   _label: {fileID: 4183015580573938366}
+--- !u!114 &7593728322887219778
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2543187179013524361}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 6beffe0b202de814d841c3e3220ed0ab, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Soapbox.Builder.Juice.UIButtonJuice
+  _hoverScale: 1.08
+  _pressScale: 0.9
+  _speed: 16
 --- !u!1 &5672304738227181636
 GameObject:
   m_ObjectHideFlags: 0

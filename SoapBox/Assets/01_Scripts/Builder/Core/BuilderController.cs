@@ -28,6 +28,7 @@ namespace Soapbox.Builder.Core
         [SerializeField] private VehicleAssembler _assembler;
         [SerializeField] private VehicleStatsTracker _stats;
         [SerializeField] private PartCatalog _catalog;
+        [SerializeField] private Soapbox.Builder.Painting.TexturePainter _texturePainter;
 
         [Tooltip("Behaviours disabled while test-driving (placement, selection, builder camera, paint, etc.).")]
         [SerializeField] private MonoBehaviour[] _buildModeBehaviours;
@@ -39,6 +40,14 @@ namespace Soapbox.Builder.Core
         [SerializeField] private InputActionReference _redoAction;
 
         [SerializeField] private float _duplicateOffset = 0.5f;
+
+        [Header("Startup / environment")]
+        [Tooltip("Chassis spawned automatically when the builder starts, so the player begins with a base to build on.")]
+        [SerializeField] private PartData _startingChassis;
+        [Tooltip("Renderers hidden while building and revealed when Test starts (e.g. the build platform / ground).")]
+        [SerializeField] private Renderer[] _hiddenUntilTest;
+        [Tooltip("Chassis-selection menu shown at launch (and via the Change Chassis button). If set, no chassis is auto-spawned until one is chosen.")]
+        [SerializeField] private GameObject _chassisMenu;
 
         private readonly CommandHistory _history = new();
 
@@ -70,6 +79,53 @@ namespace Soapbox.Builder.Core
             Unsubscribe(_redoAction, OnRedoInput);
         }
 
+        private void Start()
+        {
+            SetEnvironmentVisible(false);   // hide the ground/platform while building
+
+            // If a chassis-selection menu is wired, open it and wait for a choice; otherwise
+            // fall back to auto-spawning the default starting chassis.
+            if (_chassisMenu != null)
+            {
+                _chassisMenu.SetActive(true);
+                return;
+            }
+
+            if (_startingChassis != null && _factory != null)
+                _factory.Create(_startingChassis, Vector3.zero, Quaternion.identity);
+        }
+
+        /// <summary>Clears the current build, spawns the chosen chassis and closes the chassis menu.</summary>
+        public void ChooseChassis(PartData chassis)
+        {
+            if (IsTesting || chassis == null || _factory == null) return;
+
+            ClearVehicle();
+            _history.Clear();
+            _factory.Create(chassis, Vector3.zero, Quaternion.identity);
+            if (_chassisMenu != null) _chassisMenu.SetActive(false);
+        }
+
+        /// <summary>Clears the build and reopens the chassis-selection menu.</summary>
+        public void OpenChassisMenu()
+        {
+            if (IsTesting || _chassisMenu == null) return;
+
+            _placement?.CancelPlacement();
+            _selection?.Deselect();
+            ClearVehicle();
+            _history.Clear();
+            _chassisMenu.SetActive(true);
+        }
+
+        /// <summary>Shows or hides the "test only" environment renderers (e.g. the ground).</summary>
+        private void SetEnvironmentVisible(bool visible)
+        {
+            if (_hiddenUntilTest == null) return;
+            for (int i = 0; i < _hiddenUntilTest.Length; i++)
+                if (_hiddenUntilTest[i] != null) _hiddenUntilTest[i].enabled = visible;
+        }
+
         // ---------------------------------------------------------------------
         // High-level operations (also callable from UI buttons)
         // ---------------------------------------------------------------------
@@ -77,7 +133,11 @@ namespace Soapbox.Builder.Core
         /// <summary>Starts placing a new part of the given type.</summary>
         public void BeginPlace(PartData data)
         {
-            if (!IsTesting) _placement.BeginPlacement(data);
+            if (IsTesting) return;
+            // Clear any current selection (and its highlight) before entering placement, so a
+            // previously selected part doesn't stay highlighted while building.
+            _selection?.Deselect();
+            _placement.BeginPlacement(data);
         }
 
         /// <summary>Deletes the selected part (undoable).</summary>
@@ -117,6 +177,19 @@ namespace Soapbox.Builder.Core
 
             Vector3 newPos = selected.transform.position + delta;
             _history.Execute(new TransformPartCommand(_vehicle, selected, newPos, selected.transform.rotation));
+        }
+
+        /// <summary>Enters/exits brush paint mode: suspends placement and selection so drags paint instead of placing/selecting.</summary>
+        public void SetPaintMode(bool on)
+        {
+            if (on)
+            {
+                _placement?.CancelPlacement();
+                _selection?.Deselect();
+            }
+            if (_placement != null) _placement.enabled = !on;
+            if (_selection != null) _selection.enabled = !on;
+            if (_texturePainter != null) _texturePainter.Active = on;
         }
 
         /// <summary>Undoes the last action.</summary>
@@ -162,6 +235,7 @@ namespace Soapbox.Builder.Core
             if (!_assembler.AssembleForDriving(_vehicle, out error)) return false;
 
             SetBuildModeEnabled(false);
+            SetEnvironmentVisible(true);   // reveal the ground now that we're driving
             IsTesting = true;
             return true;
         }
@@ -171,7 +245,11 @@ namespace Soapbox.Builder.Core
         // ---------------------------------------------------------------------
 
         private void OnPartPlaced(PlacementCommit commit)
-            => _history.Record(new PlacePartCommand(_factory, _vehicle, commit));
+        {
+            _history.Record(new PlacePartCommand(_factory, _vehicle, commit));
+            // Auto-select the part we just placed so it can be painted/moved without re-clicking it.
+            _selection?.Select(commit.Part);
+        }
 
         private void OnHistoryChanged()
         {

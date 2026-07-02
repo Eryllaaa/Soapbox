@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using Soapbox.Builder.Parts;
 using Soapbox.Builder.Vehicle;
@@ -182,7 +183,12 @@ namespace Soapbox.Builder.Placement
         // Input callbacks
         // ---------------------------------------------------------------------
 
-        private void OnPlace(InputAction.CallbackContext _) => TryCommit();
+        private void OnPlace(InputAction.CallbackContext _)
+        {
+            // Don't commit a placement when the click is on UI (part browser, toolbar, etc.).
+            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return;
+            TryCommit();
+        }
         private void OnCancel(InputAction.CallbackContext _) => CancelPlacement();
         private void OnRotateLeft(InputAction.CallbackContext _) => _rotationOffset -= _rotationStep;
         private void OnRotateRight(InputAction.CallbackContext _) => _rotationOffset += _rotationStep;

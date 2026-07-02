@@ -74,7 +74,7 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: -0.7071068, y: 0, z: 0, w: 0.7071068}
   m_LocalPosition: {x: 0, y: 0.9, z: -0.3}
-  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_LocalScale: {x: 0.99293, y: 0.99293, z: 0.99293}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 8952722807656714915}
@@ -105,6 +105,7 @@ GameObject:
   - component: {fileID: 8952722807656714915}
   - component: {fileID: 1376181644718716283}
   - component: {fileID: 1207381037188423065}
+  - component: {fileID: 6995191905794546135}
   m_Layer: 7
   m_Name: P_Chassis
   m_TagString: Untagged
@@ -161,6 +162,21 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: e97255748e9bd3c49b30ffe1bd8f7cd9, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Soapbox.Builder.Parts.PartAttachments
+--- !u!114 &6995191905794546135
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 2399870569245556770}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3bc1ae1db4e73734cbf02eb52f71db22, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Soapbox.Builder.Juice.PartJuice
+  _spawnFx: {fileID: 1917971398453710882, guid: 3119c15c3f00ef4459f0ad11cceaa52a, type: 3}
+  _duration: 0.35
+  _startSquash: 0.6
 --- !u!1 &3508105951446248558
 GameObject:
   m_ObjectHideFlags: 0
@@ -252,7 +268,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 176337fa176279f4798eff72cfdadbcd, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Soapbox.Builder.Parts.AttachmentPoint
-  _compatibleCategories: []
+  _compatibleCategories:
+  - {fileID: 11400000, guid: 502f4fa736987ed47a88bc616ee949e2, type: 2}
+  - {fileID: 11400000, guid: 71c4655013bd2d94c8ca002bacc625a8, type: 2}
+  - {fileID: 11400000, guid: aeb9c628a10fc9144860ecc1b4a3875b, type: 2}
+  - {fileID: 11400000, guid: a2ba673dbeab9a94d94facfa3ff100f7, type: 2}
   _gizmoSize: 0.05
 --- !u!1 &5973482870719188555
 GameObject:
@@ -332,7 +352,8 @@ Transform:
   m_LocalPosition: {x: 0, y: 0.7, z: 0}
   m_LocalScale: {x: 1.6, y: 0.4, z: 2.6}
   m_ConstrainProportionsScale: 0
-  m_Children: []
+  m_Children:
+  - {fileID: 1473646619615775391}
   m_Father: {fileID: 8952722807656714915}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!33 &2005606535470749519
@@ -413,6 +434,60 @@ MeshRenderer:
   m_SortingOrder: 0
   m_MaskInteraction: 0
   m_AdditionalVertexStreams: {fileID: 0}
+--- !u!1 &7910063309139305594
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1473646619615775391}
+  - component: {fileID: 3078350571658667025}
+  m_Layer: 8
+  m_Name: PaintProxy
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1473646619615775391
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7910063309139305594}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 2421033473262205154}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!64 &3078350571658667025
+MeshCollider:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 7910063309139305594}
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_IsTrigger: 0
+  m_ProvidesContacts: 0
+  m_Enabled: 1
+  serializedVersion: 5
+  m_Convex: 0
+  m_CookingOptions: 30
+  m_Mesh: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
 --- !u!1 &8107970185384615936
 GameObject:
   m_ObjectHideFlags: 0
@@ -457,7 +532,11 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 176337fa176279f4798eff72cfdadbcd, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::Soapbox.Builder.Parts.AttachmentPoint
-  _compatibleCategories: []
+  _compatibleCategories:
+  - {fileID: 11400000, guid: 502f4fa736987ed47a88bc616ee949e2, type: 2}
+  - {fileID: 11400000, guid: 71c4655013bd2d94c8ca002bacc625a8, type: 2}
+  - {fileID: 11400000, guid: aeb9c628a10fc9144860ecc1b4a3875b, type: 2}
+  - {fileID: 11400000, guid: a2ba673dbeab9a94d94facfa3ff100f7, type: 2}
   _gizmoSize: 0.05
 --- !u!1 &8330417449140285451
 GameObject:

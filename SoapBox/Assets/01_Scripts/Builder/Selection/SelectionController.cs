@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using Soapbox.Builder.Parts;
 using Soapbox.Builder.Placement;
@@ -53,6 +54,9 @@ namespace Soapbox.Builder.Selection
         private void OnSelect(InputAction.CallbackContext _)
         {
             if (_placement != null && _placement.IsPlacing) return;
+            // Ignore clicks over UI (buttons/panels) so pressing Paint/Delete/etc. doesn't
+            // also raycast the world and clear the current selection.
+            if (EventSystem.current != null && EventSystem.current.IsPointerOverGameObject()) return;
 
             Vector2 screen = _pointAction?.action != null ? _pointAction.action.ReadValue<Vector2>() : Vector2.zero;
             Ray ray = _camera.ScreenPointToRay(screen);

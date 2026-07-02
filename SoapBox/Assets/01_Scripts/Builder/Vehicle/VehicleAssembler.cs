@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Reflection;
 using UnityEngine;
 using Soapbox.Builder.Parts;
 
@@ -30,6 +31,14 @@ namespace Soapbox.Builder.Vehicle
         [Tooltip("Restrict steering to the front wheels only (decided by local Z). A wheel must still have IsSteering on its WheelRoleProvider to be eligible. Turn off to honour every provider flag.")]
         [SerializeField] private bool _frontWheelsSteerOnly = true;
 
+        [Header("Driving feel (tuned to match the reference Test Vehicle)")]
+        [Tooltip("Steering lock (deg) pushed onto the assembled VehicleController.")]
+        [SerializeField, Min(0f)] private float _maxSteerAngle = 10f;
+        [Tooltip("Steering responsiveness pushed onto the assembled VehicleController.")]
+        [SerializeField, Min(0f)] private float _steerSpeed = 3f;
+        [Tooltip("Lowers the computed centre of mass by this many metres so builds stay planted and don't tip.")]
+        [SerializeField, Min(0f)] private float _centerOfMassDrop = 1.2f;
+
         /// <summary>
         /// Assembles the vehicle for driving. Returns false (with a reason) if the build
         /// fails validation.
@@ -45,9 +54,23 @@ namespace Soapbox.Builder.Vehicle
                 return false;
             }
 
+            // Paint proxy colliders are non-convex MeshColliders; they must go before the
+            // Rigidbody is added or Unity errors on non-convex mesh + non-kinematic body.
+            DisablePaintColliders(vehicle);
             ConfigureRigidbody(vehicle);
             InitialiseController(vehicle);
             return true;
+        }
+
+        /// <summary>Disables every collider on the "Paint" layer (the build-only paint proxies).</summary>
+        private static void DisablePaintColliders(VehicleRoot vehicle)
+        {
+            int paintLayer = LayerMask.NameToLayer("Paint");
+            if (paintLayer < 0) return;
+
+            Collider[] colliders = vehicle.GetComponentsInChildren<Collider>(true);
+            for (int i = 0; i < colliders.Length; i++)
+                if (colliders[i].gameObject.layer == paintLayer) colliders[i].enabled = false;
         }
 
         private void ConfigureRigidbody(VehicleRoot vehicle)
@@ -62,7 +85,9 @@ namespace Soapbox.Builder.Vehicle
             rb.angularDamping = _angularDamping;
             rb.interpolation = _interpolation;
             rb.collisionDetectionMode = _collisionMode;
-            rb.centerOfMass = stats.CenterOfMass;
+            // Drop the centre of mass well below the parts so the vehicle is planted and
+            // doesn't roll over, mirroring the reference Test Vehicle's low CoM.
+            rb.centerOfMass = stats.CenterOfMass + Vector3.down * _centerOfMassDrop;
         }
 
         private void InitialiseController(VehicleRoot vehicle)
@@ -99,7 +124,23 @@ namespace Soapbox.Builder.Vehicle
             VehicleController controller = vehicle.GetComponent<VehicleController>();
             if (controller == null) controller = vehicle.gameObject.AddComponent<VehicleController>();
 
+            ApplySteeringFeel(controller);
             controller.Initialize(steering.ToArray(), brake.ToArray());
+        }
+
+        /// <summary>
+        /// Pushes the assembler's steering-feel values onto the controller's private,
+        /// inspector-only fields via reflection, so a runtime-assembled vehicle drives like
+        /// the tuned reference vehicle without changing the production controller's API.
+        /// </summary>
+        private void ApplySteeringFeel(VehicleController controller)
+        {
+            const BindingFlags flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            System.Type t = controller.GetType();
+            FieldInfo angle = t.GetField("_maxSteerAngle", flags);
+            FieldInfo speed = t.GetField("_steerSpeed", flags);
+            if (angle != null) angle.SetValue(controller, _maxSteerAngle);
+            if (speed != null) speed.SetValue(controller, _steerSpeed);
         }
 
         /// <summary>
