@@ -1,9 +1,8 @@
 ﻿using UnityEngine;
 
 /// <summary>
-/// Handles wheel-level physics for a gravity-driven soapbox racer:
-/// side friction (grip / cornering) and braking only.
-/// Acceleration has been removed — the vehicle is pushed solely by gravity.
+/// Handles wheel-level physics for the soapbox racer:
+/// side friction (grip / cornering), braking, and acceleration.
 ///
 /// Setup
 /// ─────
@@ -13,12 +12,12 @@
 ///   this transform's position along the spring axis — Wheel never references
 ///   Suspension.
 /// • The VehicleController (or any other system) drives this component through
-///   <see cref="Brake"/> and <see cref="StopBraking"/>.
+///   <see cref="Brake"/>, <see cref="StopBraking"/>, <see cref="Accelerate"/>,
+///   <see cref="StopAccelerating"/>, and reads <see cref="IsGrounded"/>
+///   to decide whether airborne control applies.
 /// • Ground detection uses a capsule lying flat (its long axis along the
 ///   wheel's local-right/axle direction) so the cast footprint approximates
 ///   a tire's contact patch instead of a single point.
-///   <see cref="Brake"/>, <see cref="StopBraking"/> and reads <see cref="IsGrounded"/>
-///   to decide whether airborne control applies.
 ///
 /// NOTE MULTIJOUEUR : ce script n'a aucune dépendance à Mirror. Il est
 /// activé/désactivé depuis VehicleController.OnStartClient selon que le
@@ -40,6 +39,10 @@ public class Wheel : MonoBehaviour
 
     [Header("Braking")]
     [SerializeField, Min(0f)] private float _brakingPower = 800f;
+
+    [Header("Acceleration")]
+    [Tooltip("Forward force applied while this wheel is accelerating (see Accelerate/StopAccelerating).")]
+    [SerializeField, Min(0f)] private float _accelerationPower = 800f;
 
     [Header("Grounding")]
     [Tooltip("Should match the Suspension rest distance on the sibling Suspension object.")]
@@ -64,6 +67,12 @@ public class Wheel : MonoBehaviour
     /// <summary>Release the brakes.</summary>
     public void StopBraking() => _isBraking = false;
 
+    /// <summary>Tell the wheel to apply forward acceleration force this physics step.</summary>
+    public void Accelerate() => _isAccelerating = true;
+
+    /// <summary>Stop applying acceleration force.</summary>
+    public void StopAccelerating() => _isAccelerating = false;
+
     /// <summary>
     /// True when this wheel's raycast hit the ground during the last
     /// <c>FixedUpdate</c>. Exposed read-only so an external controller
@@ -78,11 +87,12 @@ public class Wheel : MonoBehaviour
 
     private Rigidbody _rb;
     private bool _isBraking;
+    private bool _isAccelerating;
     private float _activeGrip;
     private bool _isGrounded;
     private RaycastHit _groundHit;
 
-    private Vector3 _groundedCastPadding => transform.up * (_wheelRadius + 0.1f);
+    private Vector3 _groundedCastPadding => transform.up * (Mathf.Max(_wheelRadius, _wheelWidth) + 0.1f);
 
     /// <summary>
     /// The owning Rigidbody, resolved lazily. Lazy resolution lets the modular builder
@@ -103,7 +113,7 @@ public class Wheel : MonoBehaviour
     private void FixedUpdate()
     {
         _isGrounded = CheckGrounded(out _groundHit);
-
+        print($"{name} grounded = {_isGrounded}");
         if (_isGrounded)
         {
             _activeGrip = _isBraking ? _gripWhenBraking : _grip;
@@ -112,6 +122,9 @@ public class Wheel : MonoBehaviour
 
             if (_isBraking)
                 ApplyBraking();
+
+            if (_isAccelerating)
+                ApplyAcceleration();
         }
 
         RollTireVisual();
@@ -129,7 +142,7 @@ public class Wheel : MonoBehaviour
     private bool CheckGrounded(out RaycastHit hit)
     {
         Vector3 origin = transform.position + _groundedCastPadding;
-        Vector3 axleOffset = transform.right * (_wheelWidth * 0.5f);
+        Vector3 axleOffset = transform.forward * (_wheelWidth * 0.5f);
 
         Vector3 point0 = origin + axleOffset;
         Vector3 point1 = origin - axleOffset;
@@ -140,9 +153,10 @@ public class Wheel : MonoBehaviour
             _wheelRadius,
             -transform.up,
             out hit,
-            _groundCheckDistance,
+            _groundCheckDistance + _groundedCastPadding.magnitude + 0.2f,
             _groundMask
         );
+
     }
 
     /// <summary>Resists lateral sliding (cornering / steering grip).</summary>
@@ -167,6 +181,12 @@ public class Wheel : MonoBehaviour
 
         Vector3 brakeDir = -Mathf.Sign(brakingFactor) * transform.forward;
         Rb.AddForceAtPosition(brakeDir * _brakingPower, transform.position);
+    }
+
+    /// <summary>Applies a fixed forward force while accelerating.</summary>
+    private void ApplyAcceleration()
+    {
+        Rb.AddForceAtPosition(transform.forward * _accelerationPower, transform.position);
     }
 
     /// <summary>Spins the optional tire mesh based on the vehicle's forward speed.</summary>

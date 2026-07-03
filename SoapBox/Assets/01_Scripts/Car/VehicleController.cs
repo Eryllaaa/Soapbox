@@ -18,6 +18,9 @@ public class VehicleController : NetworkBehaviour
     [Tooltip("Wheels that will receive braking commands.")]
     [SerializeField] private Wheel[] _brakeWheels;
 
+    [Tooltip("Wheels that will receive acceleration force.")]
+    [SerializeField] private Wheel[] _accelerationWheels;
+
     [Header("Suspension")]
     [SerializeField] private Suspension[] _suspensions;
 
@@ -34,23 +37,15 @@ public class VehicleController : NetworkBehaviour
     [Tooltip("Hard maximum speed (m/s). The Rigidbody's linear velocity is clamped to this every physics step.")]
     [SerializeField, Min(0f)] private float _maxSpeed = 30f;
 
-#if UNITY_EDITOR
-    [Header("Debug")]
-    [SerializeField] private float _debugAcceleration = 100f;
-#endif
-
     // -------------------------------------------------------------------------
     // Private — input state
     // -------------------------------------------------------------------------
 
     private float _steerInput;
     private bool _brakeInput;
+    private bool _accelerateInput;
     private float _pitchInput;
     private float _yawInput;
-
-#if UNITY_EDITOR
-    private bool _debugAccelerating;
-#endif
 
     // -------------------------------------------------------------------------
     // Private — steering & physics
@@ -76,6 +71,7 @@ public class VehicleController : NetworkBehaviour
         // the modular builder before its wheels are assigned via Initialize().
         _steeringWheels ??= Array.Empty<Wheel>();
         _brakeWheels ??= Array.Empty<Wheel>();
+        _accelerationWheels ??= Array.Empty<Wheel>();
         _suspensions ??= Array.Empty<Suspension>();
 
         SnapshotNeutralRotations();
@@ -84,15 +80,17 @@ public class VehicleController : NetworkBehaviour
     }
 
     /// <summary>
-    /// Assigns the steering and brake wheel sets at runtime and re-snapshots steering
-    /// neutral rotations. Used by the modular vehicle builder so a dynamically assembled
-    /// vehicle can be driven by this controller without manual inspector wiring.
-    /// Existing scene-authored vehicles continue to work unchanged via the serialized arrays.
+    /// Assigns the steering, brake, and (optionally) acceleration wheel sets at runtime and
+    /// re-snapshots steering neutral rotations. Used by the modular vehicle builder so a
+    /// dynamically assembled vehicle can be driven by this controller without manual
+    /// inspector wiring. Existing scene-authored vehicles continue to work unchanged via
+    /// the serialized arrays.
     /// </summary>
-    public void Initialize(Wheel[] steeringWheels, Wheel[] brakeWheels)
+    public void Initialize(Wheel[] steeringWheels, Wheel[] brakeWheels, Wheel[] accelerationWheels = null)
     {
         _steeringWheels = steeringWheels ?? Array.Empty<Wheel>();
         _brakeWheels = brakeWheels ?? Array.Empty<Wheel>();
+        _accelerationWheels = accelerationWheels ?? Array.Empty<Wheel>();
         SnapshotNeutralRotations();
     }
 
@@ -158,10 +156,11 @@ public class VehicleController : NetworkBehaviour
         _actions.Vehicle.Yaw.performed += OnYaw;
         _actions.Vehicle.Yaw.canceled += OnYaw;
 
-#if UNITY_EDITOR
-        _actions.Vehicle.DebugAcceleration.performed += OnDebugAcceleration;
-        _actions.Vehicle.DebugAcceleration.canceled += OnDebugAcceleration;
-#endif
+        // NOTE: reuses the existing "DebugAcceleration" input action, which is now the
+        // real gameplay acceleration input rather than an editor-only debug control.
+        // Consider renaming this action to "Accelerate" in the InputActions asset.
+        _actions.Vehicle.DebugAcceleration.performed += OnAccelerate;
+        _actions.Vehicle.DebugAcceleration.canceled += OnAccelerate;
     }
 
     private void DisableLocalInput()
@@ -180,10 +179,8 @@ public class VehicleController : NetworkBehaviour
         _actions.Vehicle.Yaw.performed -= OnYaw;
         _actions.Vehicle.Yaw.canceled -= OnYaw;
 
-#if UNITY_EDITOR
-        _actions.Vehicle.DebugAcceleration.performed -= OnDebugAcceleration;
-        _actions.Vehicle.DebugAcceleration.canceled -= OnDebugAcceleration;
-#endif
+        _actions.Vehicle.DebugAcceleration.performed -= OnAccelerate;
+        _actions.Vehicle.DebugAcceleration.canceled -= OnAccelerate;
 
         _actions.Disable();
     }
@@ -205,11 +202,8 @@ public class VehicleController : NetworkBehaviour
         ClampSpeed();
         HandleSteering();
         HandleBraking();
+        HandleAcceleration();
         HandleAirControl();
-
-#if UNITY_EDITOR
-        HandleDebugAcceleration();
-#endif
     }
 
     // -------------------------------------------------------------------------
@@ -218,15 +212,9 @@ public class VehicleController : NetworkBehaviour
 
     private void OnSteer(InputAction.CallbackContext ctx) => _steerInput = ctx.ReadValue<float>();
     private void OnBrake(InputAction.CallbackContext ctx) => _brakeInput = ctx.ReadValueAsButton();
+    private void OnAccelerate(InputAction.CallbackContext ctx) => _accelerateInput = ctx.ReadValueAsButton();
     private void OnPitch(InputAction.CallbackContext ctx) => _pitchInput = ctx.ReadValue<float>();
     private void OnYaw(InputAction.CallbackContext ctx) => _yawInput = ctx.ReadValue<float>();
-
-#if UNITY_EDITOR
-    private void OnDebugAcceleration(InputAction.CallbackContext ctx)
-    {
-        _debugAccelerating = ctx.started || ctx.performed;
-    }
-#endif
 
     // -------------------------------------------------------------------------
     // Private physics helpers
@@ -278,6 +266,18 @@ public class VehicleController : NetworkBehaviour
         }
     }
 
+    /// <summary>Tells acceleration wheels to start or stop accelerating.</summary>
+    private void HandleAcceleration()
+    {
+        foreach (Wheel wheel in _accelerationWheels)
+        {
+            if (wheel == null) continue;
+
+            if (_accelerateInput) wheel.Accelerate();
+            else wheel.StopAccelerating();
+        }
+    }
+
     private void HandleAirControl()
     {
         if (_rb == null) return;
@@ -298,18 +298,14 @@ public class VehicleController : NetworkBehaviour
         for (int i = 0; i < _brakeWheels.Length; i++)
             if (_brakeWheels[i] != null && _brakeWheels[i].IsGrounded) return true;
 
+        for (int i = 0; i < _accelerationWheels.Length; i++)
+            if (_accelerationWheels[i] != null && _accelerationWheels[i].IsGrounded) return true;
+
         return false;
     }
 
-#if UNITY_EDITOR
-    private void HandleDebugAcceleration()
-    {
-        if (_rb == null) return;
-
-        if (_debugAccelerating)
-            _rb.AddForce(transform.forward * _debugAcceleration * 10000f * Time.fixedDeltaTime);
-    }
-#endif
+    // Debug acceleration has been removed now that real acceleration lives in Wheel,
+    // driven through the _accelerationWheels array and the (renamed) Accelerate input.
 
     // -------------------------------------------------------------------------
     // Private network helpers
@@ -321,6 +317,9 @@ public class VehicleController : NetworkBehaviour
             if (wheel != null) wheel.enabled = enabled;
 
         foreach (Wheel wheel in _brakeWheels)
+            if (wheel != null) wheel.enabled = enabled;
+
+        foreach (Wheel wheel in _accelerationWheels)
             if (wheel != null) wheel.enabled = enabled;
     }
 

@@ -34,8 +34,13 @@ public class Suspension : MonoBehaviour
 
     [Header("Spring")]
     [SerializeField, Min(0f)] private float _restDistance = 0.5f;
-    [SerializeField, Min(0f)] private float _springStrength = 30f;
-    [SerializeField, Min(0f)] private float _springDamp = 3f;
+    [Tooltip("Desired spring stiffness, tuned for a 1kg body. The force actually applied each " +
+             "frame is scaled by the Rigidbody's mass, so the spring's response (bounce height/" +
+             "frequency) feels the same regardless of vehicle weight.")]
+    [SerializeField, Min(0f)] private float _desiredSpringStrength = 30f;
+    [Tooltip("Desired spring damping, tuned for a 1kg body. Scaled by the Rigidbody's mass the " +
+             "same way as _desiredSpringStrength.")]
+    [SerializeField, Min(0f)] private float _desiredSpringDamp = 3f;
 
     [Header("Layer Mask")]
     [SerializeField] private LayerMask _groundMask = ~0;
@@ -51,6 +56,7 @@ public class Suspension : MonoBehaviour
     /// Rigidbody to the vehicle root and enable this suspension afterwards.
     /// </summary>
     private Rigidbody Rb => _rb != null ? _rb : (_rb = GetComponentInParent<Rigidbody>());
+    private float MassRatio => Rb.mass / 1000f;
 
     // -------------------------------------------------------------------------
     // Unity lifecycle
@@ -91,7 +97,13 @@ public class Suspension : MonoBehaviour
 
         float offset = _restDistance - hit.distance;
         float velocity = Vector3.Dot(springDir, pointVelocity);
-        float force = (offset * _springStrength * 100f) - (velocity * _springDamp * 100f);
+
+        // _desiredSpringStrength/_desiredSpringDamp are tuned for a 1kg body; scaling the
+        // resulting force by Rb.mass keeps the spring's acceleration response (offset ÷ mass)
+        // — and therefore its bounce height/frequency — consistent regardless of how heavy
+        // the vehicle actually is.
+        float desiredForce = (offset * _desiredSpringStrength * 100f) - (velocity * _desiredSpringDamp * 100f);
+        float force = desiredForce * MassRatio;
 
         Rb.AddForceAtPosition(springDir * force, transform.position);
     }
